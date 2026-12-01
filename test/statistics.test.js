@@ -1,441 +1,201 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
-import { getAppData } from '../index.js'
+import { describe, expect, it } from 'vitest'
+import { defaults } from '../src/config.js'
+import { countStatistics, valueNames } from '../src/statistics.js'
+import { doc, lines } from './helpers.js'
 
-// The suite runs in a temp cwd and writes its own config. It used to rely on
-// the package's own config/statistics.yaml sitting at the repo root — a file no
-// real consumer has, since the shipped config is documentation only and is
-// never merged into a site.
-let tmpDir
-let originalCwd
+/** A config as `normalizeConfig` returns it. */
+const config = (count, display = {}) => ({ count, display: { ...defaults().display, ...display } })
 
-beforeAll(() => {
-    originalCwd = process.cwd()
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nera-statistics-'))
-    fs.mkdirSync(path.join(tmpDir, 'config'), { recursive: true })
-    process.chdir(tmpDir)
-})
+const count = (pages, key, display) => lines(countStatistics(pages, config([key], display))[key])
 
-afterAll(() => {
-    process.chdir(originalCwd)
-    fs.rmSync(tmpDir, { recursive: true, force: true })
-})
-
-function writeConfig(yaml) {
-    fs.writeFileSync(path.join(tmpDir, 'config/statistics.yaml'), yaml)
-}
-
-const DEFAULT_CONFIG = 'count:\n  - category\n  - topic\n  - tags\n'
-
-describe('getAppData', () => {
-    let mockData
-
-    beforeEach(() => {
-        writeConfig(DEFAULT_CONFIG)
-
-        mockData = {
-            app: {
-                title: 'Test Site',
-            },
-            pagesData: [
-                {
-                    content: '<h1>Page A</h1>',
-                    meta: {
-                        title: 'Page A',
-                        category: 'Tech',
-                        topic: 'JavaScript',
-                        tags: 'frontend',
-                    },
-                },
-                {
-                    content: '<h1>Page B</h1>',
-                    meta: {
-                        title: 'Page B',
-                        category: 'Tech',
-                        topic: 'Python',
-                        tags: 'backend',
-                    },
-                },
-                {
-                    content: '<h1>Page C</h1>',
-                    meta: {
-                        title: 'Page C',
-                        category: 'Design',
-                        topic: 'JavaScript',
-                        tags: 'frontend',
-                    },
-                },
-                {
-                    content: '<h1>Page D</h1>',
-                    meta: {
-                        title: 'Page D',
-                        // No category, topic, or tags
-                    },
-                },
-            ],
-        }
+describe('valueNames', () => {
+    it('gives text as it is, also with spaces around it', () => {
+        expect(valueNames('Tech')).toEqual(['Tech'])
+        expect(valueNames(' Tech ')).toEqual([' Tech '])
     })
 
-    it('generates statistics for the configured properties', () => {
-        const result = getAppData(mockData)
-
-        expect(result.statistics).toBeDefined()
-        expect(result.statistics.category).toBeDefined()
-        expect(result.statistics.topic).toBeDefined()
-        expect(result.statistics.tags).toBeDefined()
+    it('gives numbers and booleans as text, 0 and false included', () => {
+        expect(valueNames(2024)).toEqual(['2024'])
+        expect(valueNames(0)).toEqual(['0'])
+        expect(valueNames(true)).toEqual(['true'])
+        expect(valueNames(false)).toEqual(['false'])
     })
 
-    it('counts the category values', () => {
-        const result = getAppData(mockData)
-
-        expect(result.statistics.category).toHaveLength(2)
-        expect(result.statistics.category).toEqual([
-            { name: 'Design', amount: 1 },
-            { name: 'Tech', amount: 2 },
-        ])
+    it('gives each entry of a list', () => {
+        expect(valueNames(['frontend', 'css', 3])).toEqual(['frontend', 'css', '3'])
     })
 
-    it('counts the topic values', () => {
-        const result = getAppData(mockData)
-
-        expect(result.statistics.topic).toHaveLength(2)
-        expect(result.statistics.topic).toEqual([
-            { name: 'JavaScript', amount: 2 },
-            { name: 'Python', amount: 1 },
-        ])
+    it('gives nothing for null, a missing value and empty text, also inside a list', () => {
+        expect(valueNames(null)).toEqual([])
+        expect(valueNames(undefined)).toEqual([])
+        expect(valueNames('')).toEqual([])
+        expect(valueNames([null, '', undefined, 'css'])).toEqual(['css'])
+        expect(valueNames([])).toEqual([])
     })
 
-    it('counts the tags values', () => {
-        const result = getAppData(mockData)
-
-        expect(result.statistics.tags).toHaveLength(2)
-        expect(result.statistics.tags).toEqual([
-            { name: 'backend', amount: 1 },
-            { name: 'frontend', amount: 2 },
-        ])
+    it('gives nothing for a mapping, a list inside a list or a function', () => {
+        expect(valueNames({ name: 'Ada', url: 'https://x.test' })).toEqual([])
+        expect(valueNames(['frontend', { b: 2 }, ['nested']])).toEqual(['frontend'])
+        expect(valueNames(() => 'x')).toEqual([])
     })
 
-    it('sorts by name by default', () => {
-        const result = getAppData(mockData)
+    it('gives a date as the text JavaScript writes it', () => {
+        // An unquoted `date: 2024-05-01` in frontmatter arrives as a Date.
+        const date = new Date('2024-05-01T00:00:00Z')
 
-        const categoryNames = result.statistics.category.map(
-            (item) => item.name,
-        )
-        expect(categoryNames).toEqual(['Design', 'Tech'])
-
-        const topicNames = result.statistics.topic.map((item) => item.name)
-        expect(topicNames).toEqual(['JavaScript', 'Python'])
-    })
-
-    it('gives every configured property an empty list when there are no pages', () => {
-        const emptyData = { app: {}, pagesData: [] }
-        const result = getAppData(emptyData)
-
-        expect(result.statistics).toBeDefined()
-        expect(result.statistics.category).toEqual([])
-        expect(result.statistics.topic).toEqual([])
-        expect(result.statistics.tags).toEqual([])
-    })
-
-    it('returns an empty app when it gets no data', () => {
-        const result = getAppData(null)
-        expect(result).toEqual({})
-    })
-
-    it('keeps the other keys of app', () => {
-        const result = getAppData(mockData)
-
-        expect(result.title).toBe('Test Site')
-        expect(result.statistics).toBeDefined()
-    })
-
-    it('gives empty lists when no page sets a configured property', () => {
-        const result = getAppData({
-            app: {},
-            pagesData: [{ content: '<h1>Page</h1>', meta: { title: 'Page' } }],
-        })
-
-        expect(result.statistics.category).toEqual([])
-        expect(result.statistics.topic).toEqual([])
-        expect(result.statistics.tags).toEqual([])
-    })
-
-    it('warns and returns nothing when count is not configured', () => {
-        writeConfig('display:\n  sort_by: "name"\n')
-
-        expect(getAppData(mockData).statistics).toEqual({})
+        expect(valueNames(date)).toEqual([String(date)])
+        expect(valueNames(date)[0]).toContain('2024')
     })
 })
 
-describe('sorting configuration', () => {
-    const pagesData = [
-        { meta: { category: 'Tech' } },
-        { meta: { category: 'Tech' } },
-        { meta: { category: 'Design' } },
+describe('countStatistics', () => {
+    const PAGES = [
+        doc({ category: 'Tech', topic: 'JavaScript', tags: 'frontend' }),
+        doc({ category: 'Tech', topic: 'Python', tags: 'backend' }),
+        doc({ category: 'Design', topic: 'JavaScript', tags: 'frontend' }),
+        doc(),
     ]
 
-    it('sorts by count ascending when configured', () => {
-        writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "asc"\n',
-        )
+    it('gives every configured key a list, in the order of the config', () => {
+        const statistics = countStatistics(PAGES, config(['topic', 'category', 'tags']))
 
-        expect(getAppData({ app: {}, pagesData }).statistics.category).toEqual([
-            { name: 'Design', amount: 1 },
-            { name: 'Tech', amount: 2 },
+        expect(Object.keys(statistics)).toEqual(['topic', 'category', 'tags'])
+        expect(statistics).toEqual({
+            topic: [{ name: 'JavaScript', amount: 2 }, { name: 'Python', amount: 1 }],
+            category: [{ name: 'Design', amount: 1 }, { name: 'Tech', amount: 2 }],
+            tags: [{ name: 'backend', amount: 1 }, { name: 'frontend', amount: 2 }],
+        })
+    })
+
+    it('gives a key no page sets an empty list', () => {
+        expect(countStatistics(PAGES, config(['author']))).toEqual({ author: [] })
+        expect(countStatistics([], config(['category', 'tags']))).toEqual({ category: [], tags: [] })
+    })
+
+    it('gives no list without a key to count', () => {
+        expect(countStatistics(PAGES, config([]))).toEqual({})
+    })
+
+    it('counts each entry of a list value on its own', () => {
+        const pages = [doc({ tags: ['frontend', 'css'] }), doc({ tags: ['frontend'] }), doc({ tags: 'css' })]
+
+        expect(count(pages, 'tags')).toEqual(['css 2', 'frontend 2'])
+    })
+
+    it('counts a value twice when one page lists it twice', () => {
+        expect(count([doc({ tags: ['css', 'css'] })], 'tags')).toEqual(['css 2'])
+    })
+
+    it('counts numbers and booleans under their text, 0 and false included', () => {
+        expect(count([doc({ year: 2024 }), doc({ year: 2023 }), doc({ year: 2024 })], 'year')).toEqual(['2023 1', '2024 2'])
+        expect(count([doc({ featured: true }), doc({ featured: false }), doc({ featured: true })], 'featured')).toEqual([
+            'false 1',
+            'true 2',
+        ])
+        expect(count([doc({ revision: 0 }), doc({ revision: 1 })], 'revision')).toEqual(['0 1', '1 1'])
+    })
+
+    it('counts a number and the same number as text as one value', () => {
+        expect(count([doc({ year: 2024 }), doc({ year: '2024' })], 'year')).toEqual(['2024 2'])
+    })
+
+    it('leaves out null, empty text and mappings', () => {
+        const pages = [
+            doc({ author: null }),
+            doc({ author: '' }),
+            doc({ author: { name: 'Ada', url: 'https://x.test' } }),
+            doc({ author: 'Ada' }),
+        ]
+
+        expect(count(pages, 'author')).toEqual(['Ada 1'])
+    })
+
+    it('counts values with different case or spaces as different values', () => {
+        // The order does not tell `Tech` and `tech` apart: first seen first.
+        expect(count([doc({ category: 'tech' }), doc({ category: 'Tech' }), doc({ category: 'tech ' })], 'category')).toEqual([
+            'tech 1',
+            'Tech 1',
+            'tech  1',
         ])
     })
 
-    it('sorts by count descending when configured', () => {
-        writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "desc"\n',
-        )
+    it('skips a page entry without a meta mapping', () => {
+        const pages = [{ content: '<p>x</p>' }, null, { meta: null }, { meta: ['category'] }, doc({ category: 'Tech' })]
 
-        expect(getAppData({ app: {}, pagesData }).statistics.category).toEqual([
-            { name: 'Tech', amount: 2 },
-            { name: 'Design', amount: 1 },
-        ])
+        expect(count(pages, 'category')).toEqual(['Tech 1'])
     })
 
-    it('sorts by name descending when configured', () => {
-        writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_order: "desc"\n',
-        )
+    it('counts only a key the frontmatter sets, never one every object inherits', () => {
+        const pages = [doc(), doc({ constructor: 'Ada' })]
 
-        expect(
-            getAppData({ app: {}, pagesData }).statistics.category.map(
-                (i) => i.name,
-            ),
-        ).toEqual(['Tech', 'Design'])
+        expect(count(pages, 'constructor')).toEqual(['Ada 1'])
+        expect(count(pages, 'toString')).toEqual([])
     })
 
-    it('falls back to defaults when display is absent', () => {
-        writeConfig('count:\n  - category\n')
+    it('takes __proto__ as a key like any other', () => {
+        const page = { meta: JSON.parse('{ "__proto__": "x" }') }
+        const statistics = countStatistics([page], config(['__proto__', 'category']))
 
-        expect(
-            getAppData({ app: {}, pagesData }).statistics.category.map(
-                (i) => i.name,
-            ),
-        ).toEqual(['Design', 'Tech'])
+        expect(Object.keys(statistics)).toEqual(['__proto__', 'category'])
+        expect(Object.getPrototypeOf(statistics)).toBe(Object.prototype)
+        expect(lines(statistics.__proto__)).toEqual(['x 1'])
     })
 
-    it('picks up a config change without a restart', () => {
-        writeConfig('count:\n  - category\n')
-        expect(
-            getAppData({ app: {}, pagesData }).statistics.category[0].name,
-        ).toBe('Design')
+    it('does not change the pages', () => {
+        const pages = [doc({ tags: ['b', 'a'] })]
+        const before = structuredClone(pages)
 
-        writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "desc"\n',
-        )
-        expect(
-            getAppData({ app: {}, pagesData }).statistics.category[0].name,
-        ).toBe('Tech')
+        countStatistics(pages, config(['tags'], { sort_by: 'count', sort_order: 'desc' }))
+
+        expect(pages).toEqual(before)
     })
 })
 
-describe('non-string frontmatter values', () => {
-    // Frontmatter is YAML, so these are the types markdown-it-meta really
-    // produces. Each case needs >= 2 distinct values: a sort comparator is
-    // never invoked for a one-element array, which is why a small test site
-    // used to pass while real content crashed the build.
+describe('the order of a list', () => {
+    // a ×1, B ×3, c ×2, in an order that is neither by name nor by count.
+    const PAGES = ['c', 'B', 'a', 'B', 'c', 'B'].map((category) => doc({ category }))
 
-    it('counts numeric values without crashing', () => {
-        writeConfig('count:\n  - year\n')
-
-        const result = getAppData({
-            app: {},
-            pagesData: [
-                { meta: { year: 2024 } },
-                { meta: { year: 2023 } },
-                { meta: { year: 2024 } },
-            ],
-        })
-
-        expect(result.statistics.year).toEqual([
-            { name: '2023', amount: 1 },
-            { name: '2024', amount: 2 },
-        ])
+    it('is by name from A to Z by default, without regard to case', () => {
+        expect(count(PAGES, 'category')).toEqual(['a 1', 'B 3', 'c 2'])
     })
 
-    it('counts boolean values, including false', () => {
-        writeConfig('count:\n  - featured\n')
-
-        const result = getAppData({
-            app: {},
-            pagesData: [
-                { meta: { featured: true } },
-                { meta: { featured: false } },
-                { meta: { featured: true } },
-            ],
-        })
-
-        expect(result.statistics.featured).toEqual([
-            { name: 'false', amount: 1 },
-            { name: 'true', amount: 2 },
-        ])
+    it('is by name from Z to A with sort_order desc', () => {
+        expect(count(PAGES, 'category', { sort_order: 'desc' })).toEqual(['c 2', 'B 3', 'a 1'])
     })
 
-    it('counts zero as a real value', () => {
-        writeConfig('count:\n  - revision\n')
-
-        const result = getAppData({
-            app: {},
-            pagesData: [{ meta: { revision: 0 } }, { meta: { revision: 1 } }],
-        })
-
-        expect(result.statistics.revision).toEqual([
-            { name: '0', amount: 1 },
-            { name: '1', amount: 1 },
-        ])
+    it('is by count, the smallest first, with sort_by count', () => {
+        expect(count(PAGES, 'category', { sort_by: 'count' })).toEqual(['a 1', 'c 2', 'B 3'])
     })
 
-    it('counts each entry of a list value separately', () => {
-        // `tags` is in the shipped default config and the README documents
-        // per-tag counts, but a YAML list used to throw.
-        writeConfig('count:\n  - tags\n')
-
-        const result = getAppData({
-            app: {},
-            pagesData: [
-                { meta: { tags: ['frontend', 'css'] } },
-                { meta: { tags: ['frontend'] } },
-            ],
-        })
-
-        expect(result.statistics.tags).toEqual([
-            { name: 'css', amount: 1 },
-            { name: 'frontend', amount: 2 },
-        ])
+    it('is by count, the largest first, with sort_by count and sort_order desc', () => {
+        expect(count(PAGES, 'category', { sort_by: 'count', sort_order: 'desc' })).toEqual(['B 3', 'c 2', 'a 1'])
     })
 
-    it('ignores null, undefined and empty-string values', () => {
-        writeConfig('count:\n  - category\n')
+    it('puts digits before letters and non-ASCII letters last, on every machine', () => {
+        const pages = ['ä', 'z', 'Z2', '10', '9', 'a'].map((category) => doc({ category }))
 
-        const result = getAppData({
-            app: {},
-            pagesData: [
-                { meta: { category: null } },
-                { meta: { category: '' } },
-                { meta: {} },
-                { meta: { category: 'Tech' } },
-            ],
-        })
-
-        expect(result.statistics.category).toEqual([
-            { name: 'Tech', amount: 1 },
-        ])
+        expect(count(pages, 'category')).toEqual(['10 1', '9 1', 'a 1', 'z 1', 'Z2 1', 'ä 1'])
     })
 
-    it('tolerates a page with no meta at all', () => {
-        writeConfig('count:\n  - category\n')
+    it('keeps values with the same count in the order they first occur, in both directions', () => {
+        const pages = ['m', 'z', 'a', 'z', 'k'].map((category) => doc({ category }))
 
-        expect(() =>
-            getAppData({ app: {}, pagesData: [{ content: '<p>x</p>' }] }),
-        ).not.toThrow()
+        expect(count(pages, 'category', { sort_by: 'count' })).toEqual(['m 1', 'a 1', 'k 1', 'z 2'])
+        expect(count(pages, 'category', { sort_by: 'count', sort_order: 'desc' })).toEqual(['z 2', 'm 1', 'a 1', 'k 1'])
     })
 
-    it('drops mapping values instead of counting "[object Object]"', () => {
-        // `author: {name: ..., url: ...}` is an ordinary frontmatter shape.
-        // Stringifying it put a literal `[object Object]` row in the rendered
-        // table — user-visible garbage rather than a build error.
-        writeConfig('count:\n  - author\n')
+    it('keeps names that differ only in case in the order they first occur, in both directions', () => {
+        const pages = ['tech', 'Tech', 'TECH', 'art'].map((category) => doc({ category }))
 
-        const result = getAppData({
-            app: {},
-            pagesData: [
-                { meta: { author: { name: 'Ada', url: 'https://x.test' } } },
-                { meta: { author: 'Ada' } },
-            ],
-        })
-
-        expect(result.statistics.author).toEqual([{ name: 'Ada', amount: 1 }])
+        expect(count(pages, 'category')).toEqual(['art 1', 'tech 1', 'Tech 1', 'TECH 1'])
+        expect(count(pages, 'category', { sort_order: 'desc' })).toEqual(['tech 1', 'Tech 1', 'TECH 1', 'art 1'])
     })
 
-    it('drops mapping and nested-array entries inside a list value', () => {
-        writeConfig('count:\n  - tags\n')
+    it('orders every list the same way', () => {
+        const pages = [doc({ category: 'b', tags: ['y', 'x'] }), doc({ category: 'a', tags: 'y' }), doc({ category: 'a' })]
+        const statistics = countStatistics(pages, config(['category', 'tags'], { sort_by: 'count', sort_order: 'desc' }))
 
-        const result = getAppData({
-            app: {},
-            pagesData: [
-                { meta: { tags: ['frontend', { b: 2 }, ['nested']] } },
-            ],
-        })
-
-        expect(result.statistics.tags).toEqual([
-            { name: 'frontend', amount: 1 },
-        ])
-    })
-
-    it('still counts Date values, which js-yaml produces for unquoted dates', () => {
-        // `date: 2024-05-01` in frontmatter parses to a Date, not a string, so
-        // a blanket non-primitive filter would silently stop counting a field
-        // that counts today. `typeof` calls a Date an object; it is not
-        // garbage, so it stays.
-        writeConfig('count:\n  - date\n')
-
-        const result = getAppData({
-            app: {},
-            pagesData: [{ meta: { date: new Date('2024-05-01T00:00:00Z') } }],
-        })
-
-        expect(result.statistics.date).toHaveLength(1)
-        expect(result.statistics.date[0].amount).toBe(1)
-        expect(typeof result.statistics.date[0].name).toBe('string')
-        expect(result.statistics.date[0].name).toContain('2024')
-    })
-
-    it('counts values case-sensitively', () => {
-        // Documented in the README: the counting match is exact while the sort
-        // is case-insensitive, so an inconsistently capitalised corpus splits
-        // into two entries that sort next to each other.
-        writeConfig('count:\n  - category\n')
-
-        const result = getAppData({
-            app: {},
-            pagesData: [
-                { meta: { category: 'Tech' } },
-                { meta: { category: 'tech' } },
-            ],
-        })
-
-        expect(result.statistics.category).toEqual([
-            { name: 'Tech', amount: 1 },
-            { name: 'tech', amount: 1 },
-        ])
-    })
-})
-
-describe('invalid count configuration', () => {
-    beforeEach(() => {
-        writeConfig(DEFAULT_CONFIG)
-    })
-
-    it('returns empty statistics when count is a scalar rather than a list', () => {
-        // The natural single-property mistake. It fails exactly like having no
-        // config at all: one console warning, `app.statistics` is `{}`, and
-        // every template's `if app.statistics` guard still passes, so the page
-        // renders empty with no error.
-        writeConfig('count: category\n')
-
-        const result = getAppData({
-            app: {},
-            pagesData: [{ meta: { category: 'Tech' } }],
-        })
-
-        expect(result.statistics).toEqual({})
-    })
-
-    it('returns empty statistics when the config file is absent', () => {
-        fs.rmSync(path.join(tmpDir, 'config/statistics.yaml'))
-
-        const result = getAppData({
-            app: { title: 'Test Site' },
-            pagesData: [{ meta: { category: 'Tech' } }],
-        })
-
-        expect(result.statistics).toEqual({})
-        expect(result.title).toBe('Test Site')
+        expect(lines(statistics.category)).toEqual(['a 2', 'b 1'])
+        expect(lines(statistics.tags)).toEqual(['y 2', 'x 1'])
     })
 })

@@ -32,22 +32,36 @@ Nera will automatically detect and execute the plugin during the build.
 Create a configuration file at `config/statistics.yaml`:
 
 ```yaml
-count:
-  - category
-  - topic
-  - tags
+# Default configuration for @nera-static/plugin-statistics.
+#
+# This file is documentation and a starting point. The plugin reads
+# config/statistics.yaml from YOUR project root, not from this package: copy
+# this file there and edit it. Without the file, or without an entry under
+# `count`, the plugin counts nothing and says so in a warning.
 
+# The frontmatter keys to count, always as a list, also for a single key.
+# Each key gets a list app.statistics.<key> with one { name, amount } per
+# value the pages give it. The three below are examples.
+count:
+    - category
+    - topic
+    - tags
+
+# How every list is ordered. `sort_by` is name (the default, without regard
+# to case) or count. `sort_order` is asc (the default: A to Z, or the
+# smallest count first) or desc. For the most used values first, set
+# sort_by: count and sort_order: desc.
 display:
-  sort_by: name      # "name" or "count"
-  sort_order: asc    # "asc" or "desc"
+    sort_by: name
+    sort_order: asc
 ```
 
 **This file is required.** Unlike most Nera plugins, this one has nothing
 sensible to do by default: without a `count` list there is no property to count.
 If the file is missing, or `count` is absent, the plugin logs
 
-```
-⚠️ No count properties configured in statistics.yaml
+```text
+⚠️ plugin-statistics: config/statistics.yaml: no count properties configured
 ```
 
 and sets `app.statistics` to `{}`. The build still succeeds and the templates
