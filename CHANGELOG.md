@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-02
+
+For a site whose `config/statistics.yaml` lists its keys as text under `count` and sets `display.sort_by` to `name` or `count` and `display.sort_order` to `asc` or `desc` (or leaves them out), no action is needed on upgrade: `app.statistics` holds the same lists in the same order as in 2.2.2, and the three templates, their markup and class names are unchanged, so published templates need no update. What to look at:
+
+-   a build log that is checked for the plugin's warning: its text changed (under Changed),
+-   a build whose config folder is not `config/` (under Added),
+-   an entry of `count` that is no text, such as a number or a nested list, or has spaces around it in quotes (under Changed),
+-   a build log that must stay free of warnings: config values the plugin ignored silently now warn (under Added).
+
+### Added
+
+-   `config/statistics.yaml` is read from the config folder as Nera passes it to the plugin (`app.folders.config`), `config/` by default. The plugin used to read `config/` only. In a build whose config folder is another one, a `statistics.yaml` left in `config/` is no longer found: nothing is counted, and the build prints the warning below. Move the file into the config folder the build uses.
+-   Config checks, each with a warning that names `config/statistics.yaml` and the place (`count[0]` is the first entry): an unknown key at the top level or under `display` (also a name every JavaScript object inherits, such as `constructor:`), a `display` that is no mapping, a `sort_by` that is neither `name` nor `count`, a `sort_order` that is neither `asc` nor `desc`, a name that is listed a second time under `count`, and a file whose top level is no mapping. All of these were ignored without a word and still give the same result: `sort_by: Count` orders by name, `sort_order: DESC` ascending, a name listed twice counts once. The README lists every message under Warnings.
+-   An empty `count: []` prints the "no count properties configured" warning too. Only a missing `count` and one that is no list did.
+-   `src/` is part of the package: `index.js` holds the hook, `src/config.js` the config, `src/statistics.js` the counting.
+
+### Changed
+
+-   The plugin's warning carries the plugin's name and the file, like every warning of the Nera plugins. A config that names no key to count printed
+
+    ```text
+    ⚠️ No count properties configured in statistics.yaml
+    ```
+
+    and now prints
+
+    ```text
+    ⚠️ plugin-statistics: config/statistics.yaml: no count properties configured
+    ```
+
+    A `count` that is no list (`count: category`) prints a line of its own before it: `ignoring count, expected a list of frontmatter keys`. The result is the same as before, an empty `app.statistics`.
+-   An entry of `count` must be text. A number (`- 2024`), an empty entry, a mapping or a nested list (`- [category]`) is left out with a warning; 2.2.2 turned each into text and used that as the key, so `- 2024` gave a list `app.statistics["2024"]`, an empty entry a list named `null`, and a mapping a list named `[object Object]`. To count a frontmatter key that is a number, quote it: `- "2024"`.
+-   A name under `count` is trimmed: `- " category "` counts the key `category`. 2.2.2 looked for a frontmatter key with the spaces and wrote an empty list under that name.
+-   Node.js: `engines` declares `>=22.12.0` (was `>=20.0.0`), the real floor of the toolchain and the same as `@nera-static/core` since 4.17.0. The code itself still runs on Node 20, where `npm install` now prints an `EBADENGINE` warning; Node 20 is past its end of life and no longer tested.
+-   `@nera-static/plugin-utils` raised to `^1.10.0`, for the shared config reader, logger and sort order.
+-   `npx nera-statistics` publishes every file under the package's `views/` instead of a list of the same three files. What lands in the site is the same.
+-   The shipped `config/statistics.yaml` carries a comment header, 4 spaces and unquoted values. Keys and values are the same; a site's own file needs no change.
+-   The README follows the outline of the Nera plugins: Usage before Configuration, a key table and the shipped file, the sections "What is counted", "Sort order" and "Which pages are counted", a Warnings section, no Author and Links sections. It no longer says the templates render nothing without a config: they render their empty wrapper `<div class="statistics">`, as they always did.
+-   `npm test` runs the suite once (`vitest run`); `npm run test:watch` is the watch mode. `npm run lint` runs `nera-stan`.
+
+### Fixed
+
+-   A key is counted only where a page's own frontmatter sets it. `__proto__` under `count` is a key like any other; in 2.2.2 it replaced the prototype of `app.statistics` instead of adding a list.
+-   The hook always returns `app` with `statistics`. Called without `app`, or with a `pagesData` that is no list, 2.2.2 returned `app` (or `{}`) without the key. An entry of `pagesData` that is `null` is skipped instead of throwing. Nera never calls the hook in these ways; another caller might.
+
 ## [2.2.2] - 2026-10-08
 
 ### Fixed
@@ -98,7 +143,6 @@ was never useful, so if you want those pages counted, add a scalar field
 -   raised minimum Node from 18 to 20; Node 18 reached end-of-life on
     2025-04-30 and the dev toolchain requires Node 20+
 
-
 ## [2.1.0] - 2026-07-20
 
 ### Fixed
@@ -149,7 +193,7 @@ was never useful, so if you want those pages counted, add a scalar field
     dependency needs a global `File`. `engines` stays `>=18`: consumers never
     install devDependencies
 
-### Migration Guide
+### Migration from v2.0
 
 Backward-compatible with v2.0.0 for string-valued frontmatter, which is the only
 case that worked before. Two things worth checking:
@@ -195,7 +239,7 @@ case that worked before. Two things worth checking:
 -   **BREAKING**: Removed dependency on legacy plugin-helper
 -   **BREAKING**: Removed support for Node.js < 18
 
-## [1.0.0] - Initial Release
+## [1.0.0] - 2019-12-05
 
 ### Added
 

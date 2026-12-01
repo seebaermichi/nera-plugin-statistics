@@ -155,3 +155,43 @@ describe('a site without config/statistics.yaml', () => {
         expect(page('main').text()).toContain('Text')
     })
 })
+
+describe('a site where another plugin adds a page', () => {
+    // A local plugin that runs after this one (alphabetically) and adds a
+    // page, as the tag overview pages of plugin-tags are added.
+    const GENERATOR = [
+        'export function getMetaData({ pagesData = [] } = {}) {',
+        '    const file = { href: \'/generated.html\', dirname: \'/\', filename: \'generated.html\' }',
+        '    const meta = { ...file, layout: \'layout.pug\', category: \'Generated\' }',
+        '    return [...pagesData, { content: \'<p>Generated</p>\', meta }]',
+        '}',
+        '',
+    ].join('\n')
+
+    const build = async (files) => {
+        const root = site({
+            'config/statistics.yaml': 'count:\n    - category\n',
+            'plugins/zz-generated/index.js': GENERATOR,
+            ...files,
+        })
+        const { warnings } = await buildSite(root)
+        return { root, warnings }
+    }
+
+    it('does not count that page by default', async () => {
+        const { root, warnings } = await build({})
+
+        expect(warnings).toEqual([])
+        expect(list(root, 'generated.html')).toEqual({ Category: ['Design 1', 'Tech 3'] })
+    }, 60_000)
+
+    it('counts it when config/plugin-order.yaml runs this plugin last', async () => {
+        // In the site the plugin's name is its folder; installed from npm it is `plugin-statistics`.
+        const { root, warnings } = await build({
+            'config/plugin-order.yaml': 'plugin-order:\n    - end:\n          - statistics\n',
+        })
+
+        expect(warnings).toEqual([])
+        expect(list(root, 'generated.html')).toEqual({ Category: ['Design 1', 'Generated 1', 'Tech 3'] })
+    }, 60_000)
+})

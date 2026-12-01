@@ -1,6 +1,6 @@
 {
     "name": "@nera-static/plugin-statistics",
-    "version": "2.2.2",
+    "version": "2.3.0",
     "description": "A plugin for the Nera static site generator that counts how often each value of a frontmatter key such as category, topic or tags occurs across the pages, with ready-made Pug templates for a table, cards and a list.",
     "main": "index.js",
     "type": "module",
@@ -63,11 +63,5 @@
         "husky": "^9.1.7",
         "pug": "^3.0.3",
         "vitest": "^5.0.0"
-    },
-    "nera-stan": {
-        "skip": {
-            "structure/changelog-format": "settled by the next step of the nera-stan migration",
-            "structure/readme-outline": "settled by the next step of the nera-stan migration"
-        }
     }
 }
