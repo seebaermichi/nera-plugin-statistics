@@ -1,4 +1,4 @@
-import path from 'path'
+import path from 'node:path'
 import { getConfig } from '@nera-static/plugin-utils'
 
 /**
@@ -75,7 +75,7 @@ function getStatistics(pagesData, config) {
         pagesData.forEach(({ meta }) => {
             getStatisticValues(meta?.[element]).forEach((name) => {
                 const existingItem = statistics[element].find(
-                    (item) => item.name === name
+                    (item) => item.name === name,
                 )
 
                 if (existingItem) {
@@ -92,7 +92,7 @@ function getStatistics(pagesData, config) {
         // Apply sorting based on configuration. `name` is guaranteed to be a
         // string by getStatisticValues above.
         statistics[element].sort((a, b) => {
-            let comparison = 0
+            let comparison
 
             if (sortBy === 'count') {
                 comparison = a.amount - b.amount
@@ -125,7 +125,7 @@ export function getAppData(data) {
         ...data.app,
         statistics: getStatistics(
             data.pagesData,
-            getConfig(getHostConfigPath())
+            getConfig(getHostConfigPath()),
         ),
     }
 }

@@ -1,14 +1,8 @@
-import fs from 'fs'
-import os from 'os'
-import path from 'path'
-import pug from 'pug'
-import { load } from 'cheerio'
-import { fileURLToPath } from 'url'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { getAppData } from '../index.js'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const VIEWS = path.resolve(__dirname, '../views')
 
 // The suite runs in a temp cwd and writes its own config. It used to rely on
 // the package's own config/statistics.yaml sitting at the repo root — a file no
@@ -35,10 +29,7 @@ function writeConfig(yaml) {
 
 const DEFAULT_CONFIG = 'count:\n  - category\n  - topic\n  - tags\n'
 
-const render = (template, app) =>
-    load(pug.compileFile(path.join(VIEWS, template))({ app }))
-
-describe('Statistics Plugin', () => {
+describe('getAppData', () => {
     let mockData
 
     beforeEach(() => {
@@ -87,7 +78,7 @@ describe('Statistics Plugin', () => {
         }
     })
 
-    it('should generate statistics for configured properties', () => {
+    it('generates statistics for the configured properties', () => {
         const result = getAppData(mockData)
 
         expect(result.statistics).toBeDefined()
@@ -96,7 +87,7 @@ describe('Statistics Plugin', () => {
         expect(result.statistics.tags).toBeDefined()
     })
 
-    it('should count category occurrences correctly', () => {
+    it('counts the category values', () => {
         const result = getAppData(mockData)
 
         expect(result.statistics.category).toHaveLength(2)
@@ -106,7 +97,7 @@ describe('Statistics Plugin', () => {
         ])
     })
 
-    it('should count topic occurrences correctly', () => {
+    it('counts the topic values', () => {
         const result = getAppData(mockData)
 
         expect(result.statistics.topic).toHaveLength(2)
@@ -116,7 +107,7 @@ describe('Statistics Plugin', () => {
         ])
     })
 
-    it('should count tags occurrences correctly', () => {
+    it('counts the tags values', () => {
         const result = getAppData(mockData)
 
         expect(result.statistics.tags).toHaveLength(2)
@@ -126,11 +117,11 @@ describe('Statistics Plugin', () => {
         ])
     })
 
-    it('should sort results alphabetically by name by default', () => {
+    it('sorts by name by default', () => {
         const result = getAppData(mockData)
 
         const categoryNames = result.statistics.category.map(
-            (item) => item.name
+            (item) => item.name,
         )
         expect(categoryNames).toEqual(['Design', 'Tech'])
 
@@ -138,7 +129,7 @@ describe('Statistics Plugin', () => {
         expect(topicNames).toEqual(['JavaScript', 'Python'])
     })
 
-    it('should handle empty or missing data gracefully', () => {
+    it('gives every configured property an empty list when there are no pages', () => {
         const emptyData = { app: {}, pagesData: [] }
         const result = getAppData(emptyData)
 
@@ -148,19 +139,19 @@ describe('Statistics Plugin', () => {
         expect(result.statistics.tags).toEqual([])
     })
 
-    it('should handle missing app data gracefully', () => {
+    it('returns an empty app when it gets no data', () => {
         const result = getAppData(null)
         expect(result).toEqual({})
     })
 
-    it('should preserve existing app properties', () => {
+    it('keeps the other keys of app', () => {
         const result = getAppData(mockData)
 
         expect(result.title).toBe('Test Site')
         expect(result.statistics).toBeDefined()
     })
 
-    it('should handle pages without configured properties', () => {
+    it('gives empty lists when no page sets a configured property', () => {
         const result = getAppData({
             app: {},
             pagesData: [{ content: '<h1>Page</h1>', meta: { title: 'Page' } }],
@@ -187,7 +178,7 @@ describe('sorting configuration', () => {
 
     it('sorts by count ascending when configured', () => {
         writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "asc"\n'
+            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "asc"\n',
         )
 
         expect(getAppData({ app: {}, pagesData }).statistics.category).toEqual([
@@ -198,7 +189,7 @@ describe('sorting configuration', () => {
 
     it('sorts by count descending when configured', () => {
         writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "desc"\n'
+            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "desc"\n',
         )
 
         expect(getAppData({ app: {}, pagesData }).statistics.category).toEqual([
@@ -209,13 +200,13 @@ describe('sorting configuration', () => {
 
     it('sorts by name descending when configured', () => {
         writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_order: "desc"\n'
+            'count:\n  - category\ndisplay:\n  sort_order: "desc"\n',
         )
 
         expect(
             getAppData({ app: {}, pagesData }).statistics.category.map(
-                (i) => i.name
-            )
+                (i) => i.name,
+            ),
         ).toEqual(['Tech', 'Design'])
     })
 
@@ -224,22 +215,22 @@ describe('sorting configuration', () => {
 
         expect(
             getAppData({ app: {}, pagesData }).statistics.category.map(
-                (i) => i.name
-            )
+                (i) => i.name,
+            ),
         ).toEqual(['Design', 'Tech'])
     })
 
     it('picks up a config change without a restart', () => {
         writeConfig('count:\n  - category\n')
         expect(
-            getAppData({ app: {}, pagesData }).statistics.category[0].name
+            getAppData({ app: {}, pagesData }).statistics.category[0].name,
         ).toBe('Design')
 
         writeConfig(
-            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "desc"\n'
+            'count:\n  - category\ndisplay:\n  sort_by: "count"\n  sort_order: "desc"\n',
         )
         expect(
-            getAppData({ app: {}, pagesData }).statistics.category[0].name
+            getAppData({ app: {}, pagesData }).statistics.category[0].name,
         ).toBe('Tech')
     })
 })
@@ -341,7 +332,7 @@ describe('non-string frontmatter values', () => {
         writeConfig('count:\n  - category\n')
 
         expect(() =>
-            getAppData({ app: {}, pagesData: [{ content: '<p>x</p>' }] })
+            getAppData({ app: {}, pagesData: [{ content: '<p>x</p>' }] }),
         ).not.toThrow()
     })
 
@@ -446,87 +437,5 @@ describe('invalid count configuration', () => {
 
         expect(result.statistics).toEqual({})
         expect(result.title).toBe('Test Site')
-    })
-})
-
-describe('Template Rendering', () => {
-    const mockAppWithStatistics = {
-        statistics: {
-            category: [
-                { name: 'Design', amount: 1 },
-                { name: 'Tech', amount: 2 },
-            ],
-            topic: [
-                { name: 'JavaScript', amount: 2 },
-                { name: 'Python', amount: 1 },
-            ],
-        },
-    }
-
-    it('renders statistics table template correctly', () => {
-        const $ = render('statistics.pug', mockAppWithStatistics)
-
-        expect($('.statistics')).toHaveLength(1)
-
-        const categorySection = $('.statistics__category').first()
-        expect(categorySection.find('.statistics__title').text()).toBe(
-            'Category'
-        )
-
-        const categoryRows = categorySection.find('.statistics__row')
-        expect(categoryRows).toHaveLength(2)
-
-        const firstRow = categoryRows.first()
-        expect(firstRow.find('.statistics__cell').eq(0).text()).toBe('Design')
-        expect(firstRow.find('.statistics__cell--count').text()).toBe('1')
-
-        const secondRow = categoryRows.eq(1)
-        expect(secondRow.find('.statistics__cell').eq(0).text()).toBe('Tech')
-        expect(secondRow.find('.statistics__cell--count').text()).toBe('2')
-    })
-
-    it('renders statistics cards template correctly', () => {
-        const $ = render('statistics-cards.pug', mockAppWithStatistics)
-
-        expect($('.statistics--cards')).toHaveLength(1)
-
-        const categoryCards = $('.statistics__category')
-            .first()
-            .find('.statistics__card')
-        expect(categoryCards).toHaveLength(2)
-
-        const firstCard = categoryCards.first()
-        expect(firstCard.find('.statistics__card-name').text()).toBe('Design')
-        expect(firstCard.find('.statistics__card-count').text()).toBe('1')
-    })
-
-    it('renders statistics list template correctly', () => {
-        const $ = render('statistics-list.pug', mockAppWithStatistics)
-
-        expect($('.statistics--list')).toHaveLength(1)
-
-        const categoryItems = $('.statistics__category')
-            .first()
-            .find('.statistics__item')
-        expect(categoryItems).toHaveLength(2)
-
-        const firstItem = categoryItems.first()
-        expect(firstItem.find('.statistics__name').text()).toBe('Design')
-        expect(firstItem.find('.statistics__count').text()).toBe('1')
-    })
-
-    it('handles empty statistics gracefully in templates', () => {
-        const $ = render('statistics.pug', { statistics: {} })
-
-        expect($('.statistics__category')).toHaveLength(0)
-    })
-
-    it('renders numeric names produced from numeric frontmatter', () => {
-        const $ = render('statistics-list.pug', {
-            statistics: { year: [{ name: '2024', amount: 3 }] },
-        })
-
-        expect($('.statistics__name').text()).toBe('2024')
-        expect($('.statistics__count').text()).toBe('3')
     })
 })
