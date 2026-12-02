@@ -95,7 +95,7 @@ count:
     - category
 ```
 
-An entry of `count` that is no text (a number, a mapping, an empty entry) and a name that is listed a second time are left out with a warning; to count a frontmatter key that is a number, quote it (`- "2024"`). A `sort_by` that is neither `name` nor `count`, or a `sort_order` that is neither `asc` nor `desc` (also `DESC`), warns and keeps its default; a key the plugin does not know warns and is ignored. The file is looked up in the config folder as Nera passes it to the plugin (`app.folders.config`), `config/` by default, and only there: when a build uses another config folder, a `statistics.yaml` in `config/` is not read. It is read on every build, so `nera dev` picks up an edit without a restart.
+An entry of `count` that is no text (a number, `true` or `false`, a mapping, a nested list, an empty entry or `""`) and a name that is listed a second time are left out with a warning; to count a frontmatter key that is a number or a boolean, quote it (`- "2024"`, `- "true"`). Spaces around a quoted name are dropped: `- " category "` counts the key `category`. A `sort_by` that is neither `name` nor `count`, or a `sort_order` that is neither `asc` nor `desc` (also `DESC`), warns and keeps its default; a key the plugin does not know warns and is ignored. The file is looked up in the config folder as Nera passes it to the plugin (`app.folders.config`), `config/` by default, and only there: when a build uses another config folder, a `statistics.yaml` in `config/` is not read. It is read on every build, so `nera dev` picks up an edit without a restart.
 
 The file the package ships, and `nera add` copies:
 

@@ -100,6 +100,50 @@ describe('getAppData', () => {
         expect(getAppData()).toEqual({ statistics: { category: [], tags: [] } })
     })
 
+    // The fleet's hook signature destructures its argument; core always
+    // passes the object. 2.2.2 returned {} here.
+    it('throws a TypeError when called with null', () => {
+        useSiteCwd({ 'config/statistics.yaml': CONFIG })
+
+        expect(() => getAppData(null)).toThrow(TypeError)
+    })
+
+    // 2.2.2 turned every entry into a key with String(): `- true` counted the
+    // frontmatter key `true`, `- ""` gave an empty list under ''.
+    it('leaves a boolean and an empty text under count out, without a list for them', () => {
+        useSiteCwd({ 'config/statistics.yaml': 'count:\n    - true\n    - ""\n    - category\n' })
+        const pagesData = [doc({ true: 'yes', '': 'nothing', category: 'Tech' })]
+
+        expect(getAppData({ app: {}, pagesData }).statistics).toEqual({ category: [{ name: 'Tech', amount: 1 }] })
+        expect(warnings()).toEqual([0, 1].map(
+            (index) => `${PREFIX}ignoring count[${index}], expected the name of a frontmatter key`,
+        ))
+    })
+
+    it('counts a quoted boolean name as the frontmatter key of that text', () => {
+        useSiteCwd({ 'config/statistics.yaml': 'count:\n    - "true"\n' })
+
+        expect(getAppData({ app: {}, pagesData: [doc({ true: 'yes' })] }).statistics)
+            .toEqual({ true: [{ name: 'yes', amount: 1 }] })
+        expect(warnings()).toEqual([])
+    })
+
+    // 2.2.2 looked for the key with its spaces and named the list with them.
+    it('counts the trimmed key for a padded name under count, not a key with the spaces', () => {
+        useSiteCwd({ 'config/statistics.yaml': 'count:\n    - " category "\n' })
+        const pagesData = [doc({ category: 'Tech' }), doc({ ' category ': 'Padded' })]
+
+        expect(getAppData({ app: {}, pagesData }).statistics).toEqual({ category: [{ name: 'Tech', amount: 1 }] })
+        expect(warnings()).toEqual([])
+    })
+
+    it('counts a padded name beside the plain one once and warns', () => {
+        useSiteCwd({ 'config/statistics.yaml': 'count:\n    - category\n    - " category "\n' })
+
+        expect(Object.keys(getAppData({ app: {}, pagesData: PAGES }).statistics)).toEqual(['category'])
+        expect(warnings()).toEqual([`${PREFIX}ignoring count[1], "category" is already listed`])
+    })
+
     it('is synchronous', () => {
         useSiteCwd({ 'config/statistics.yaml': CONFIG })
 

@@ -11,7 +11,7 @@ For a site whose `config/statistics.yaml` lists its keys as text under `count` a
 
 -   a build log that is checked for the plugin's warning: its text changed (under Changed),
 -   a build whose config folder is not `config/` (under Added),
--   an entry of `count` that is no text, such as a number or a nested list, or has spaces around it in quotes (under Changed),
+-   an entry of `count` that is no text, such as a number, `true` or `false`, a nested list or `""`, or has spaces around it in quotes (under Changed),
 -   a build log that must stay free of warnings: config values the plugin ignored silently now warn (under Added).
 
 ### Added
@@ -36,8 +36,8 @@ For a site whose `config/statistics.yaml` lists its keys as text under `count` a
     ```
 
     A `count` that is no list (`count: category`) prints a line of its own before it: `ignoring count, expected a list of frontmatter keys`. The result is the same as before, an empty `app.statistics`.
--   An entry of `count` must be text. A number (`- 2024`), an empty entry, a mapping or a nested list (`- [category]`) is left out with a warning; 2.2.2 turned each into text and used that as the key, so `- 2024` gave a list `app.statistics["2024"]`, an empty entry a list named `null`, and a mapping a list named `[object Object]`. To count a frontmatter key that is a number, quote it: `- "2024"`.
--   A name under `count` is trimmed: `- " category "` counts the key `category`. 2.2.2 looked for a frontmatter key with the spaces and wrote an empty list under that name.
+-   An entry of `count` must be text. A number (`- 2024`), a boolean (`- true`), an empty entry, an empty text (`- ""`, also one of spaces only), a mapping or a nested list (`- [category]`) is left out with a warning, and `app.statistics` gets no list for it. 2.2.2 turned each into text and used that as the key: `- 2024` counted the frontmatter key `2024` into `app.statistics["2024"]`, `- true` the frontmatter key `true` into `app.statistics["true"]`, `- [category]` the key `category`; `- ""` gave a list `app.statistics[""]`, an empty entry a list named `null` and a mapping a list named `[object Object]`, all three empty on any real site. To count a frontmatter key that is a number or a boolean, quote it: `- "2024"`, `- "true"`.
+-   A name under `count` is trimmed: `- " category "` counts the key `category` into `app.statistics.category`. 2.2.2 took the name with its spaces: it counted a frontmatter key that carried the same spaces (`" category ": Tech`) into `app.statistics[" category "]`, and that list was empty when no page had such a key. A padded name beside the plain one (`- category` and `- " category "`) now counts once, with the warning for a name listed twice.
 -   Node.js: `engines` declares `>=22.12.0` (was `>=20.0.0`), the real floor of the toolchain and the same as `@nera-static/core` since 4.17.0. The code itself still runs on Node 20, where `npm install` now prints an `EBADENGINE` warning; Node 20 is past its end of life and no longer tested.
 -   `@nera-static/plugin-utils` raised to `^1.10.0`, for the shared config reader, logger and sort order.
 -   `npx nera-statistics` publishes every file under the package's `views/` instead of a list of the same three files. What lands in the site is the same.
@@ -49,6 +49,7 @@ For a site whose `config/statistics.yaml` lists its keys as text under `count` a
 
 -   A key is counted only where a page's own frontmatter sets it. `__proto__` under `count` is a key like any other; in 2.2.2 it replaced the prototype of `app.statistics` instead of adding a list.
 -   The hook always returns `app` with `statistics`. Called without `app`, or with a `pagesData` that is no list, 2.2.2 returned `app` (or `{}`) without the key. An entry of `pagesData` that is `null` is skipped instead of throwing. Nera never calls the hook in these ways; another caller might.
+-   The hook takes its argument as `{ app, pagesData }` like every Nera plugin, so `getAppData(null)` throws a `TypeError`; 2.2.2 returned `{}`. Called without an argument it returns `{ statistics }`. Nera always passes the object.
 
 ## [2.2.2] - 2026-10-08
 
